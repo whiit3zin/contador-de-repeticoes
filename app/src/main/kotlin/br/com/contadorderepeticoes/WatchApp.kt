@@ -89,7 +89,14 @@ fun WatchApp(session: Session) {
                         Screen.DONE -> {
                             Heading("Série concluída")
                             CountRing(TARGET)
-                            Action("Nova série", { session.beginSet(session.manual) })
+                            if (session.recording) {
+                                Note("Marcadas ${session.groundTruth}")
+                                Action("Marcar repetição real", session::markGroundTruth)
+                                TextLink("Encerrar gravação", session::stopRecording)
+                            } else {
+                                session.exportStatus?.let { Note(it) }
+                                Action("Nova série", { session.beginSet(session.manual) })
+                            }
                         }
                         Screen.DIAGNOSTIC -> Diagnostics(session, "Modo desenvolvedor")
                         Screen.SETTINGS -> Settings(session)

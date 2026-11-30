@@ -108,8 +108,8 @@ class Session(
     private var lastState: String? = null
     private var idleSince: Long? = null
 
-    val needsSensors get() = screen.usesSensors &&
-        (screen != Screen.TRAINING || !manual || showDiagnostics || recording)
+    val needsSensors get() = (screen == Screen.DONE && recording) ||
+        (screen.usesSensors && (screen != Screen.TRAINING || !manual || showDiagnostics || recording))
 
     init { refreshCalibration() }
 
@@ -332,7 +332,7 @@ class Session(
         if (!needsSensors) return
         val status = if (screen == Screen.TRAINING || screen == Screen.DIAGNOSTIC) {
             detector?.update(frame) ?: Detection("SEM_CALIBRACAO")
-        } else Detection("CALIBRACAO")
+        } else Detection(if (screen == Screen.DONE) "SERIE_CONCLUIDA" else "CALIBRACAO")
         if (status.accepted) {
             detected++
             if (screen == Screen.TRAINING && !manual) {
@@ -480,7 +480,7 @@ class Session(
     }
 
     private fun move(next: Screen) {
-        if (screen != next) stopRecording()
+        if (screen != next && next != Screen.DONE) stopRecording()
         screen = next
         message = null
         error = null
