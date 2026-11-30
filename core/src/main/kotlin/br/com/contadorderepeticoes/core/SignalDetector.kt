@@ -93,7 +93,7 @@ class SignalCalibration(private val pattern: Boolean) {
             Cycle(period, peak, polarity, resample(trimmed).map { it / peak })
         }
         val period = cycles.map { it.periodMs.toDouble() }.median().toLong()
-        if (cycles.any { it.polarity != cycles.first().polarity || it.periodMs !in (period * 0.60)..(period * 1.60) }) return null
+        if (cycles.any { it.polarity != cycles.first().polarity || it.periodMs.toDouble() !in (period * 0.60)..(period * 1.60) }) return null
         val template = List(TEMPLATE_SIZE) { index -> cycles.map { it.shape[index] }.average() }
         if (cycles.any { correlation(template, it.shape) < if (pattern) 0.72 else 0.60 }) return null
         return SignalProfile(channel, baseline, noise, cycles.map { it.peak }.median(), period, cycles.first().polarity, template)
