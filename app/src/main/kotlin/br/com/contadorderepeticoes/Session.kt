@@ -183,7 +183,7 @@ class Session(
         if (screen != Screen.TRAINING || delta !in listOf(-1, 1)) return
         val next = (count + delta).coerceIn(0, TARGET)
         if (next == count) return
-        if (delta > 0) (detector as? ManualDetector)?.press()
+        if (manual && delta > 0 && (detector as? ManualDetector)?.press()?.accepted != true) return
         detector?.resetMotion()
         count = next
         message = if (manual) "Contagem manual" else "Contagem corrigida"
@@ -191,12 +191,12 @@ class Session(
         completeIfReady()
     }
 
-    fun setTiming(value: Timing) {
+    fun updateTiming(value: Timing) {
         timing = value
         settings.saveTiming(value)
     }
 
-    fun setFrequency(hz: Int) {
+    fun updateFrequency(hz: Int) {
         frequency = hz.coerceIn(50, 100)
         settings.saveFrequency(frequency)
     }

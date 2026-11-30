@@ -31,7 +31,6 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         active = false
         syncSensors()
-        session.pauseSensors()
         super.onPause()
     }
 

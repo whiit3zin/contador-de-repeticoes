@@ -303,14 +303,14 @@ private fun SensorRow(label: String, value: Vec3?) {
 @Composable
 private fun Settings(session: Session) {
     val timing = session.timing
-    val save = session::setTiming
+    val save = session::updateTiming
     Heading("Ajustes")
     Action("Modo desenvolvedor", session::openDiagnostics)
     Note("Aquisição · ${session.frequency} Hz")
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextLink("50 Hz", { session.setFrequency(50) })
-        TextLink("75 Hz", { session.setFrequency(75) })
-        TextLink("100 Hz", { session.setFrequency(100) })
+        TextLink("50 Hz", { session.updateFrequency(50) })
+        TextLink("75 Hz", { session.updateFrequency(75) })
+        TextLink("100 Hz", { session.updateFrequency(100) })
     }
     Heading("Tempos")
     Parameter("Estendido", timing.stableStraightMs, 50, 500, 50) { save(timing.copy(stableStraightMs = it)) }

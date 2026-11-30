@@ -38,8 +38,8 @@ class WatchSensorSource(context: Context) : MotionSensorSource, SensorEventListe
         val service = manager ?: return emptySet()
         val delayUs = 1_000_000 / frequencyHz.coerceIn(50, 100)
         stepNs = delayUs * 1_000L
-        val requested = listOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_LINEAR_ACCELERATION,
-            Sensor.TYPE_GYROSCOPE, Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GRAVITY)
+        val requested = listOf(Sensor.TYPE_GYROSCOPE, Sensor.TYPE_ACCELEROMETER,
+            Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GRAVITY)
         for (type in requested) {
             val sensor = service.getDefaultSensor(type) ?: continue
             if (service.registerListener(this, sensor, delayUs)) active.add(type)
