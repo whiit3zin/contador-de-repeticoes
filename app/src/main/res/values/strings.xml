@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Contador de Repetições</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101516</item>
+        <item name="android:colorAccent">#A0F3D0</item>
+    </style>
+</resources>
