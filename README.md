@@ -23,7 +23,7 @@ Em **Trocar exercício**, selecione o movimento. Escolha **Calibrar** para prepa
 | Cadeira extensora | Manual | Contagem por toque |
 | Mesa flexora | Manual | Contagem por toque |
 
-Para a calibração angular, capture as duas poses e demonstre um ciclo completo, com uma breve pausa em cada extremo. Para aceleração ou padrão, fique 2,5 s em repouso. Depois faça três repetições, retornando ao início e marcando cada uma após terminar. Os híbridos exigem as duas etapas. Se a calibração falhar por sinal fraco ou inconsistente, você pode refazê-la ou seguir em manual. Os perfis ficam no relógio e podem ser substituídos com **Recalibrar**.
+Para a calibração angular, capture as duas poses e demonstre um ciclo completo, com uma breve pausa em cada extremo. Para aceleração ou padrão, fique 2,5 s em repouso. Depois faça três repetições, retornando ao início, ficando parado brevemente e marcando cada uma após terminar. Os híbridos exigem as duas etapas. Se a calibração falhar por sinal fraco ou inconsistente, você pode refazê-la ou seguir em manual. Os perfis ficam no relógio e podem ser substituídos com **Recalibrar**.
 
 ## Arquitetura
 
@@ -42,12 +42,14 @@ Em **Ajustes**, defina a frequência e abra **Modo desenvolvedor**. Selecione o 
 
 O CSV inclui timestamp monotônico em nanossegundos, frequência solicitada, exercício, tipo de linha, eixos brutos, quaternion W/X/Y/Z, grandezas filtradas, contagem automática, marcações, estado, confiança e progresso. Os canais indisponíveis ficam vazios. Linhas `ground_truth` registram o instante do toque e têm campos de sensor vazios. A aceleração vertical ainda pode ser calculada quando as colunas de aceleração linear nativa estiverem vazias. Uma sessão marcada como incompleta não deve ser usada para avaliar precisão.
 
-Após conectar por ADB conforme as instruções no fim deste README, liste os CSVs com o pacote de debug. Substitua o nome da sessão no segundo comando. No Windows, use `cmd.exe` para que o redirecionamento preserve os bytes mesmo no PowerShell antigo.
+Após conectar por ADB conforme as instruções no fim deste README, liste os CSVs com o pacote de debug. Substitua o nome da sessão no segundo comando. No Windows, o comando abaixo funciona também no Windows PowerShell 5.1.
 
 ```powershell
 & $adb -s $relogio shell run-as br.com.contadorderepeticoes ls -t files/sessions
 $sessao = 'sessao-SUBSTITUA.csv'
-cmd.exe /d /c "`"$adb`" -s $relogio exec-out run-as br.com.contadorderepeticoes cat files/sessions/$sessao > `"$sessao`""
+Start-Process -FilePath $adb -ArgumentList @('-s', $relogio, 'exec-out', 'run-as', `
+  'br.com.contadorderepeticoes', 'cat', "files/sessions/$sessao") `
+  -RedirectStandardOutput $sessao -NoNewWindow -Wait
 ```
 
 Os arquivos são privados do aplicativo e o fluxo `run-as` requer o APK de debug. As sessões permanecem no dispositivo até que os dados do app sejam limpos.

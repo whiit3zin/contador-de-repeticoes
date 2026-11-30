@@ -37,6 +37,7 @@ class SignalCalibration(private val pattern: Boolean) {
     private val segments = mutableListOf<Map<Channel, List<Point>>>()
     private var restStart: Long? = null
     private var lastTimestamp: Long? = null
+    private var lastMark: Long? = null
     var resting = true
         private set
     var failed = false
@@ -53,6 +54,7 @@ class SignalCalibration(private val pattern: Boolean) {
         lastTimestamp = frame.timeMs
         val start = restStart ?: frame.timeMs.also { restStart = it }
         if (resting && frame.timeMs - start >= 2_500) resting = false
+        if (!resting && lastMark?.let { frame.timeMs - it < 200 } == true) return
         val buffer = if (resting) rest else current
         for ((channel, list) in buffer) {
             channel.read(frame)?.let { list.add(Point(frame.timeMs, it)) }
@@ -61,8 +63,12 @@ class SignalCalibration(private val pattern: Boolean) {
     }
 
     fun mark(): Boolean {
-        if (resting || failed || marked >= 3 || current.values.none { it.size >= 15 }) return false
-        segments.add(current.mapValues { (_, points) -> points.toList() })
+        val now = lastTimestamp ?: return false
+        if (resting || failed || marked >= 3) return false
+        val segment = current.mapValues { (_, points) -> points.filter { it.timeMs <= now - 120 } }
+        if (segment.values.none { it.size >= 15 }) return false
+        segments.add(segment)
+        lastMark = now
         current.values.forEach { it.clear() }
         return true
     }

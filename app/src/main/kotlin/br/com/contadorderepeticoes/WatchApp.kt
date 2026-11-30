@@ -159,7 +159,7 @@ private fun CalibrationScreen(session: Session) {
             Note(session.message ?: when {
                 !session.signalRunning -> "Fique parado por alguns segundos. Depois faça três repetições."
                 session.signalResting -> "Permaneça em repouso…"
-                else -> "${session.signalMarked}/3 · marque após cada repetição completa"
+                else -> "${session.signalMarked}/3 · pause no início e marque cada rep"
             })
             if (!session.signalRunning) Action("Iniciar coleta", session::startSignalCalibration)
             else if (!session.signalResting) Action("Marcar repetição", session::markCalibrationRep)

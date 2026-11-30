@@ -136,6 +136,7 @@ class DetectorTest {
                 rest(300, learner::update)
                 cycle(1_400, learner::update)
                 rest(330, learner::update)
+                repeat(4) { emit(6.0, learner::update) } // Touching the watch must not define the template.
                 check(learner.mark())
             }
             return checkNotNull(learner.result())
