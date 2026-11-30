@@ -277,8 +277,7 @@ class Session(
             message = "Sinal fraco ou irregular. Tente de novo ou use o modo manual."
             return
         }
-        pendingAngular?.let { settings.saveCalibration(exercise, it) }
-        settings.saveSignal(exercise, profile)
+        settings.saveSignal(exercise, profile, pendingAngular)
         refreshCalibration()
         home()
         message = "Calibração concluída."
@@ -320,8 +319,10 @@ class Session(
         val gravity = frame.angularGravity
         when (screen) {
             Screen.STRAIGHT, Screen.BENT -> {
-                if (sample.acceleration != null && sample.gyro != null) {
-                    updatePose(ImuSample(sample.timestampNs, sample.acceleration, sample.gyro), gravity)
+                val acceleration = sample.acceleration
+                val gyro = sample.gyro
+                if (acceleration != null && gyro != null) {
+                    updatePose(ImuSample(sample.timestampNs, acceleration, gyro), gravity)
                 }
             }
             Screen.MOTION -> if (gravity != null) updateCalibration(sample.timeMs, gravity)

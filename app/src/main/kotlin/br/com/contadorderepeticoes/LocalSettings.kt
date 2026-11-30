@@ -55,12 +55,13 @@ class LocalSettings(context: Context) {
     }
 
     fun saveCalibration(exercise: Exercise, cal: Calibration) {
+        prefs.edit().putString(angularKey(exercise), encodeCalibration(cal)).apply()
+    }
+
+    private fun encodeCalibration(cal: Calibration): String {
         val (sx, sy, sz) = cal.straight
         val (bx, by, bz) = cal.bent
-        prefs.edit().putString(
-            angularKey(exercise),
-            listOf(sx, sy, sz, bx, by, bz, cal.toleranceDegrees).joinToString(","),
-        ).apply()
+        return listOf(sx, sy, sz, bx, by, bz, cal.toleranceDegrees).joinToString(",")
     }
     fun loadSignal(exercise: Exercise): SignalProfile? {
         val p = prefs.getString("signal_${exercise.name}_v1", null)?.split(',') ?: return null
@@ -70,9 +71,11 @@ class LocalSettings(context: Context) {
         }.getOrNull()
     }
 
-    fun saveSignal(exercise: Exercise, profile: SignalProfile) {
+    fun saveSignal(exercise: Exercise, profile: SignalProfile, angular: Calibration?) {
         val fields = listOf(profile.channel.name, profile.baseline, profile.noise, profile.amplitude,
             profile.periodMs, profile.polarity) + profile.template
-        prefs.edit().putString("signal_${exercise.name}_v1", fields.joinToString(",")).apply()
+        val editor = prefs.edit().putString("signal_${exercise.name}_v1", fields.joinToString(","))
+        if (angular != null) editor.putString(angularKey(exercise), encodeCalibration(angular))
+        editor.apply()
     }
 }

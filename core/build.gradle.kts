@@ -8,5 +8,8 @@ tasks.test {
         systemProperty("watchCsv", capture.absolutePath)
         inputs.file(capture)
     }
-    testLogging.showStandardStreams = true
+    testLogging {
+        events("passed", "skipped", "failed")
+        showStandardStreams = true
+    }
 }
