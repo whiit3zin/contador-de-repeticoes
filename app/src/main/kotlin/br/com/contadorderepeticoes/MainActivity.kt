@@ -11,14 +11,14 @@ import androidx.activity.compose.setContent
 
 class MainActivity : ComponentActivity() {
     private lateinit var session: Session
-    private lateinit var sensors: WatchSensors
+    private lateinit var sensors: MotionSensorSource
     private var active = false
     private var listening = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        session = Session(LocalSettings(this), ::syncSensors, ::vibrateCompletion)
-        sensors = WatchSensors(this, session::receive)
+        sensors = WatchSensorSource(this)
+        session = Session(applicationContext, LocalSettings(this), ::syncSensors, ::vibrateCompletion)
         setContent { WatchApp(session) }
     }
 
@@ -31,22 +31,24 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         active = false
         syncSensors()
+        session.pauseSensors()
         super.onPause()
     }
 
     private fun syncSensors() {
-        if (active && session.screen.usesSensors) {
-            if (!listening) {
-                listening = sensors.start()
-                session.sensorStatus(listening)
-            }
-            if (listening) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val acquire = active && session.needsSensors
+        if (acquire && !listening) {
+            listening = true
+            session.sensorStatus(sensors.start(session.frequency, session::receive))
+        } else if (!acquire && listening) {
+            listening = false
+            sensors.stop()
+            session.sensorStatus(emptySet())
+            session.pauseSensors()
+        }
+        if (active && (acquire || session.screen == Screen.TRAINING)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
-            if (listening) {
-                listening = false
-                sensors.stop()
-                session.pauseSensors()
-            }
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }

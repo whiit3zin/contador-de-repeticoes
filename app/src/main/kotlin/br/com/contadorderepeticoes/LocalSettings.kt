@@ -2,6 +2,9 @@ package br.com.contadorderepeticoes
 
 import android.content.Context
 import br.com.contadorderepeticoes.core.Calibration
+import br.com.contadorderepeticoes.core.Channel
+import br.com.contadorderepeticoes.core.Exercise
+import br.com.contadorderepeticoes.core.SignalProfile
 import br.com.contadorderepeticoes.core.Timing
 import br.com.contadorderepeticoes.core.Vec3
 
@@ -29,19 +32,47 @@ class LocalSettings(context: Context) {
             .apply()
     }
 
-    fun loadCalibration(): Calibration? {
-        val values = prefs.getString("calibration_v1", null)?.split(',') ?: return null
+    fun loadExercise() = Exercise.entries.find { it.name == prefs.getString("exercise", null) } ?: Exercise.CURL
+
+    fun saveExercise(exercise: Exercise) {
+        prefs.edit().putString("exercise", exercise.name).apply()
+    }
+
+    fun loadFrequency() = prefs.getInt("frequency_hz", 50).coerceIn(50, 100)
+
+    fun saveFrequency(frequency: Int) {
+        prefs.edit().putInt("frequency_hz", frequency).apply()
+    }
+
+    private fun angularKey(exercise: Exercise) =
+        if (exercise == Exercise.CURL) "calibration_v1" else "angular_${exercise.name}_v1"
+
+    fun loadCalibration(exercise: Exercise): Calibration? {
+        val values = prefs.getString(angularKey(exercise), null)?.split(',') ?: return null
         if (values.size != 7) return null
         val data = values.map { it.toDoubleOrNull() ?: return null }
         return Calibration.create(Vec3(data[0], data[1], data[2]), Vec3(data[3], data[4], data[5]), data[6])
     }
 
-    fun saveCalibration(cal: Calibration) {
+    fun saveCalibration(exercise: Exercise, cal: Calibration) {
         val (sx, sy, sz) = cal.straight
         val (bx, by, bz) = cal.bent
         prefs.edit().putString(
-            "calibration_v1",
+            angularKey(exercise),
             listOf(sx, sy, sz, bx, by, bz, cal.toleranceDegrees).joinToString(","),
         ).apply()
+    }
+    fun loadSignal(exercise: Exercise): SignalProfile? {
+        val p = prefs.getString("signal_${exercise.name}_v1", null)?.split(',') ?: return null
+        return runCatching {
+            SignalProfile(Channel.valueOf(p[0]), p[1].toDouble(), p[2].toDouble(), p[3].toDouble(),
+                p[4].toLong(), p[5].toInt(), p.drop(6).map(String::toDouble))
+        }.getOrNull()
+    }
+
+    fun saveSignal(exercise: Exercise, profile: SignalProfile) {
+        val fields = listOf(profile.channel.name, profile.baseline, profile.noise, profile.amplitude,
+            profile.periodMs, profile.polarity) + profile.template
+        prefs.edit().putString("signal_${exercise.name}_v1", fields.joinToString(",")).apply()
     }
 }

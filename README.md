@@ -1,58 +1,72 @@
-# Contador de Repetições
+# Contador de Repetições para Galaxy Watch4
 
-Aplicativo nativo e independente para Galaxy Watch4. O MVP acompanha uma série de 12 repetições de rosca direta pelo pulso que usa o relógio. A série termina com três pulsos hápticos. Calibração e ajustes ficam no relógio.
+App nativo e offline para Wear OS em Kotlin e Jetpack Compose. A série tem 12 repetições e termina com três pulsos hápticos. A rosca direta preserva a máquina de estados do MVP e o perfil salvo pelos usuários da versão anterior. Os demais modos automáticos são **experimentais** e precisam de validação física.
 
-## No relógio
+## Uso e exercícios
 
-1. Prenda a pulseira e mantenha a mesma mão, orientação do relógio e pegada durante a calibração e a série.
-2. Em **Calibrar**, capture o braço estendido ao lado do corpo. Mantenha o pulso parado após tocar no botão. Faça o mesmo no topo da flexão.
-3. Em **Movimento**, volte à posição estendida e toque em **Começar**. Espere o aviso para flexionar. Suba, faça uma breve pausa no topo e desça devagar. Mantenha o braço estendido no final.
-4. Toque em **Iniciar série**. Faça uma breve pausa na posição estendida entre repetições para rearmar o contador.
-5. Use **Diagnóstico** durante a série para acompanhar os três eixos do acelerômetro e do giroscópio, o progresso em relação à calibração e o estado da contagem. O diagnóstico do menu inicial também mostra a IMU, com indicação de que a série está inativa.
+Em **Trocar exercício**, selecione o movimento. Escolha **Calibrar** para preparar o detector ou **Iniciar manual** para contar por toque. Em uma série, use **+1** e **−1** para corrigir a contagem e **Modo manual** para desligar a contagem automática. Os tempos do contador original seguem ajustáveis em **Ajustes**.
 
-Durante a calibração, a série e o diagnóstico, o app mantém a tela ligada enquanto está em primeiro plano. Ao sair do primeiro plano, a leitura para e o movimento em andamento é descartado. Ao retornar à mesma série, o total já contado é mantido enquanto a atividade continua em memória. **Encerrar** descarta a série atual.
+| Exercício | Detector inicial | Situação |
+| --- | --- | --- |
+| Rosca direta | Angular | Mantém o detector do MVP |
+| Rosca martelo | Angular | Experimental |
+| Elevação lateral | Angular | Experimental |
+| Desenvolvimento | Angular + linear | Experimental |
+| Supino | Linear + angular | Experimental |
+| Agachamento | Linear | Experimental |
+| Levantamento terra | Linear | Experimental |
+| Barra fixa | Padrão | Experimental |
+| Abdominal | Linear + angular | Experimental |
+| Flexão de braço | Padrão | Experimental |
+| Panturrilha em pé | Linear | Experimental |
+| Leg press | Manual | Contagem por toque |
+| Cadeira extensora | Manual | Contagem por toque |
+| Mesa flexora | Manual | Contagem por toque |
 
-## Referência e critérios
+Para a calibração angular, capture as duas poses e demonstre um ciclo completo, com uma breve pausa em cada extremo. Para aceleração ou padrão, fique 2,5 s em repouso. Depois faça três repetições, retornando ao início e marcando cada uma após terminar. Os híbridos exigem as duas etapas. Se a calibração falhar por sinal fraco ou inconsistente, você pode refazê-la ou seguir em manual. Os perfis ficam no relógio e podem ser substituídos com **Recalibrar**.
 
-Os arquivos [CotoveleiraESP32-Serial.ino](https://github.com/whiit3zin/tcc-cotoveleira/blob/main/CotoveleiraESP32-Serial.ino), [README.md](https://github.com/whiit3zin/tcc-cotoveleira/blob/main/README.md) e [GATT.md](https://github.com/whiit3zin/tcc-cotoveleira/blob/main/GATT.md) foram lidos antes da implementação. O acesso direto de `git clone` falhou por resolução DNS neste ambiente. A revisão foi feita com os arquivos obtidos pelo GitHub. Blob do firmware consultado: `09a39d24bafdd93e86c148f74b805c686ed981ff`.
+## Arquitetura
 
-| Estado | Condição para avançar |
-|---|---|
-| `WAIT_STRAIGHT` | Estabilidade contínua na faixa estendida |
-| `WAIT_BEND` | Estabilidade contínua na faixa flexionada |
-| `WAIT_RETURN` | Retorno estável à faixa estendida, com duração e intervalo válidos |
-| `WAIT_RESET` | Nova confirmação da posição estendida antes de outra flexão |
+- **Aquisição** — `MotionSensorSource` define o contrato. `WatchSensorSource` registra acelerômetro, giroscópio, aceleração linear, vetor de rotação e gravidade pelo `SensorManager`, quando disponíveis. Solicita 50, 75 ou 100 Hz. A cadência real depende do dispositivo. Eventos são alinhados ao timestamp monotônico do sensor principal, com campos vazios quando um canal falta ou está defasado. `ExternalBleSensorSource` reserva o ponto de integração. O transporte BLE e o firmware externo ficam para uma etapa futura.
+- **Processamento** — `MotionProcessor` usa quaternion, sensor de gravidade ou orientação estimada para projetar a aceleração linear no eixo vertical. Na falta de aceleração linear nativa, estima-a removendo a gravidade do acelerômetro. Filtra a projeção e o módulo do giroscópio. A contagem linear usa ciclos do sinal de aceleração sem dupla integração.
+- **Angular** — o filtro complementar e as poses calibradas alimentam o `RepetitionCounter` original. Os estados `WAIT_STRAIGHT`, `WAIT_BEND`, `WAIT_RETURN` e `WAIT_RESET` e os padrões de 100/100 ms de estabilidade, 350–8.000 ms de duração e 1.000 ms de intervalo foram preservados. A referência histórica está em [CotoveleiraESP32-Serial.ino](https://github.com/whiit3zin/tcc-cotoveleira/blob/main/CotoveleiraESP32-Serial.ino).
+- **Linear** — exige um ciclo com polaridade calibrada, lobo oposto e retorno estável. Estima amplitude, ruído e duração nas três repetições e adapta a linha de base em repouso. A histerese e o intervalo mínimo reduzem duplicações.
+- **Padrão** — seleciona projeção vertical ou módulo filtrado do giroscópio de acordo com o sinal observado. Compara o ciclo com o perfil por correlação e usa autocorrelação em atraso de um ciclo normalizado quando existe ciclo anterior. O escore representa semelhança e amplitude relativa ao perfil. Não é uma probabilidade de acerto.
+- **Híbridos e manual** — o híbrido consome uma evidência de cada detector dentro de uma janela proporcional ao período calibrado. O manual aceita toques. Amostras interrompidas descartam o ciclo em andamento.
 
-Como em `resetFlexState()`, interromper a aquisição volta à espera por extensão. A lógica de `repetitionCorrect()` equivale a incrementar a série e emitir o evento de conclusão na última repetição. O equivalente de `repetitionIncorrect()` registra a rejeição sem incrementar o total. A documentação GATT ajudou a conferir a correspondência de estados e eventos. A execução é local, com sensores do relógio, sem permissões de rede ou Bluetooth.
+Punho fixo em flexões e exercícios de perna pode tornar a amplitude pequena demais para distinguir repetições de ruído. Nesses casos, use a correção ou a contagem manual. O relógio mede o pulso instrumentado. Ele não observa separadamente joelhos, cotovelos, ombros ou tronco. Mudanças de pegada ou posição do relógio podem exigir recalibração. Em segundo plano a aquisição para, e uma gravação aberta é encerrada. O treino mantém as repetições já contadas enquanto a atividade está em memória.
 
-Os limiares iniciais de extensão e flexão são 20% e 80% da trajetória calibrada. Os cinco tempos são ajustáveis no relógio, em **Ajustes**, e podem ser restaurados.
+## Gravação e extração de CSV
 
-| Parâmetro | Padrão |
-|---|---:|
-| Estabilidade em extensão | 100 ms |
-| Estabilidade em flexão | 100 ms |
-| Duração mínima | 350 ms |
-| Duração máxima | 8.000 ms |
-| Intervalo mínimo entre repetições aceitas | 1.000 ms |
+Em **Ajustes**, defina a frequência e abra **Modo desenvolvedor**. Selecione o exercício, toque em **Gravar CSV**, fique em repouso no início e marque cada repetição real imediatamente após o retorno. Encerre a gravação e espere **CSV salvo**. A tela exibe estado, confiança, valores dos sensores e gráficos recentes da projeção vertical bruta/filtrada e do giro filtrado. Também é possível gravar em **Diagnóstico** durante uma série. Para avaliar uma série completa, inicie a gravação no modo desenvolvedor ou antes da primeira repetição.
 
-A duração começa na primeira amostra da flexão estável e termina na primeira amostra do retorno estável, como no firmware. O máximo também limita a espera pela confirmação do retorno. A estabilidade exige permanência na faixa de ângulo durante várias amostras. Os números do ADC e o filtro do sensor flex não são usados.
+O CSV inclui timestamp monotônico em nanossegundos, frequência solicitada, exercício, tipo de linha, eixos brutos, quaternion W/X/Y/Z, grandezas filtradas, contagem automática, marcações, estado, confiança e progresso. Os canais indisponíveis ficam vazios. Linhas `ground_truth` registram o instante do toque e têm campos de sensor vazios. A aceleração vertical ainda pode ser calculada quando as colunas de aceleração linear nativa estiverem vazias. Uma sessão marcada como incompleta não deve ser usada para avaliar precisão.
 
-### Como a IMU mede o movimento
+Após conectar por ADB conforme as instruções no fim deste README, liste os CSVs com o pacote de debug. Substitua o nome da sessão no segundo comando. No Windows, use `cmd.exe` para que o redirecionamento preserve os bytes mesmo no PowerShell antigo.
 
-- `WatchSensors` solicita aceleração e velocidade angular a cerca de 50 Hz. Usa o timestamp monotônico do giroscópio e descarta o par quando o acelerômetro estiver defasado em mais de 60 ms.
-- `GravityFilter` integra a rotação do vetor de gravidade pelo giroscópio e corrige a estimativa com o acelerômetro quando a magnitude está próxima de 1 g. Uma interrupção superior a 250 ms força uma nova confirmação de extensão.
-- `Calibration` usa duas poses estáveis para definir um arco de orientação. O ângulo projetado no plano do arco vira progresso normalizado de 0 a 1 entre as poses. A terceira etapa confirma um ciclo, observa as duas passagens intermediárias e ajusta a tolerância fora do plano. O diagnóstico pode mostrar valores além de 0% e 100%.
-- `RepetitionCounter` usa progresso e trajetória para contar. `Session` coordena o fluxo, a persistência e os eventos de interface. Os módulos `core` e `app` separam a lógica Kotlin pura das integrações Android e Wear Compose.
+```powershell
+& $adb -s $relogio shell run-as br.com.contadorderepeticoes ls -t files/sessions
+$sessao = 'sessao-SUBSTITUA.csv'
+cmd.exe /d /c "`"$adb`" -s $relogio exec-out run-as br.com.contadorderepeticoes cat files/sessions/$sessao > `"$sessao`""
+```
 
-### Limitações e validação física
+Os arquivos são privados do aplicativo e o fluxo `run-as` requer o APK de debug. As sessões permanecem no dispositivo até que os dados do app sejam limpos.
 
-A IMU mede orientação e movimento do pulso instrumentado. Ela não observa separadamente cotovelo, ombro, tronco ou outro braço e não mede o ângulo anatômico do cotovelo. Oscilar o tronco ou mover ombro e punho pode produzir uma trajetória semelhante. Supinação, pulseira frouxa, mudança de pegada, aceleração linear, giros em torno da vertical e curvas que se afastam do plano calibrado podem causar erros. Recalibre se trocar o relógio de braço ou mudar a pegada. A confirmação de 20%/80% usa bandas em torno das poses, sem exigir coincidência angular exata.
+## Validação e métricas
 
-Os testes unitários em `core/src/test` usam **sequências sintéticas**. Eles exercitam os eventos do contador, os filtros e a calibração, sem estimar a precisão no Watch4. A suíte e o APK ficaram pendentes nesta sessão porque o terminal não encontrou JDK nem Android SDK e falhou ao resolver os hosts de download. Para um teste físico, compare uma série de 12 com contagem manual, faça movimentos parciais e repetições próximas, mude a posição do pulso de propósito, interrompa a série e confira se três pulsos ocorrem apenas ao atingir a meta. Use o diagnóstico para investigar divergências.
+Os testes sintéticos cobrem a rosca direta, detecção linear em velocidades diferentes, movimentos parciais, ausência de sinal, padrões, fusão híbrida, duplicações e compensação da orientação. Para avaliar um CSV físico:
+
+```powershell
+.\gradlew.bat :core:test --rerun-tasks "-PwatchCsv=C:/dados/sessao.csv"
+```
+
+O relatório mostra erro absoluto, repetições perdidas, falsos positivos, duplicações e latências assinadas em milissegundos. O pareamento associa cada marcação a uma detecção dentro de 450 ms. Duplicações são falsos positivos perto de uma marcação já pareada. A latência inclui a reação de quem marcou a repetição. Sem o parâmetro, o teste de CSV físico é pulado e o teste com CSV sintético continua na suíte.
+
+No Watch4, registre cada exercício em ritmo lento, normal e rápido. Inclua pausas, movimentos parciais e séries com o pulso apoiado. Compare a contagem com as marcações e revise os falsos positivos. Para medir bateria, compare sessões equivalentes na mesma condição de tela, com e sem gravação, a 50/75/100 Hz. Registre duração, nível antes/depois e o resultado de `adb shell dumpsys batterystats br.com.contadorderepeticoes`. As métricas físicas e o consumo não podem ser estimados pelos testes sintéticos.
 
 ## Build no Windows
 
-Abra esta pasta no Android Studio. Use JDK 17 para o Gradle ou configure um JDK 17 instalado para a toolchain. No SDK Manager instale Android SDK Platform 35, Build-Tools 35.0.0 e Platform-Tools. Se já tiver o `sdkmanager` no SDK padrão:
+No GitHub, abra **Actions → Android APK**. Se o build passar, baixe **ContadorDeRepeticoes-debug** em **Artifacts**. Para compilar no Windows, abra esta pasta no Android Studio. Use JDK 17 para o Gradle ou configure um JDK 17 instalado para a toolchain. No SDK Manager instale Android SDK Platform 35, Build-Tools 35.0.0 e Platform-Tools. Se já tiver o `sdkmanager` no SDK padrão:
 
 ```powershell
 $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
@@ -87,6 +101,6 @@ $relogio = Read-Host 'IP:porta exibidos na tela principal da Depuração sem fio
 
 Em versões antigas com **Depurar por Wi-Fi** e sem opção de pareamento, pule `adb pair`. Use em `$relogio` o IP e a porta mostrados no relógio e aceite a autorização ADB quando solicitada. Caso o SDK esteja em outra pasta, ajuste o caminho de `$adb`.
 
-Abra **Diagnóstico** para amostras de aceleração, giro, progresso e estado em `RepCounter` a cada 500 ms. Mensagens de aceitação, rejeição e final de série são registradas durante o treino.
+Abra **Modo desenvolvedor** ou o diagnóstico da série para amostras da IMU em `RepCounter` a cada 500 ms. A contagem e os eventos da série também são registrados no log.
 
 [SDK Manager](https://developer.android.com/tools/sdkmanager) · [Depuração Wear OS por Wi-Fi](https://developer.android.com/training/wearables/get-started/debug-wifi) · [Compose para Wear OS](https://developer.android.com/training/wearables/compose)

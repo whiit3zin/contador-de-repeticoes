@@ -39,9 +39,12 @@ import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
+import br.com.contadorderepeticoes.core.Exercise
+import br.com.contadorderepeticoes.core.Method
 import br.com.contadorderepeticoes.core.Timing
 import br.com.contadorderepeticoes.core.Vec3
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val Background = Color(0xFF101516)
@@ -55,6 +58,8 @@ fun WatchApp(session: Session) {
     BackHandler(session.screen != Screen.HOME) {
         if (session.screen == Screen.TRAINING && session.showDiagnostics) {
             session.toggleTrainingDiagnostics()
+        } else if (session.screen == Screen.EXERCISES) {
+            session.closeExercises()
         } else session.home()
     }
     MaterialTheme(colorScheme = ColorScheme(primary = Mint, onPrimary = Background, background = Background, onBackground = Light)) {
@@ -72,21 +77,22 @@ fun WatchApp(session: Session) {
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
                     val error = session.error
-                    if (error != null) {
+                    if (error != null && session.screen != Screen.TRAINING && session.screen != Screen.DIAGNOSTIC) {
                         Heading("Sensores")
                         Note(error)
                         Action("Voltar", session::home)
                     } else when (session.screen) {
                         Screen.HOME -> Home(session)
-                        Screen.STRAIGHT, Screen.BENT, Screen.MOTION -> CalibrationScreen(session)
+                        Screen.EXERCISES -> ExerciseCatalog(session)
+                        Screen.STRAIGHT, Screen.BENT, Screen.MOTION, Screen.SIGNAL -> CalibrationScreen(session)
                         Screen.TRAINING -> Training(session)
                         Screen.DONE -> {
                             Heading("Série concluída")
                             CountRing(TARGET)
-                            Action("Nova série", session::beginSet)
+                            Action("Nova série", { session.beginSet(session.manual) })
                         }
-                        Screen.DIAGNOSTIC -> Diagnostics(session.telemetry, "Diagnóstico")
-                        Screen.SETTINGS -> Settings(session.timing, session::setTiming)
+                        Screen.DIAGNOSTIC -> Diagnostics(session, "Modo desenvolvedor")
+                        Screen.SETTINGS -> Settings(session)
                     }
                 }
             }
@@ -96,15 +102,17 @@ fun WatchApp(session: Session) {
 
 @Composable
 private fun Home(session: Session) {
-    Heading("Rosca direta")
-    Note(session.message ?: "1 série · $TARGET repetições")
-    val calibrated = session.calibration != null
-    if (calibrated) {
-        Action("Iniciar série", session::beginSet)
-        TextLink("Recalibrar", session::beginCalibration)
+    val exercise = session.exercise
+    Heading(exercise.title)
+    Note(session.message ?: if (exercise.experimental) "Automático experimental · $TARGET reps" else "1 série · $TARGET repetições")
+    if (session.calibrated) {
+        Action("Iniciar série", { session.beginSet() })
+        if (exercise.method != Method.MANUAL) TextLink("Recalibrar", session::beginCalibration)
     } else {
         Action("Calibrar", session::beginCalibration)
+        TextLink("Iniciar manual", { session.beginSet(forceManual = true) })
     }
+    TextLink("Trocar exercício", session::openExercises)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextLink("Diagnóstico", session::openDiagnostics)
         TextLink("Ajustes", session::openSettings)
@@ -112,21 +120,54 @@ private fun Home(session: Session) {
 }
 
 @Composable
+private fun ExerciseCatalog(session: Session) {
+    Heading("Exercícios")
+    for (exercise in Exercise.entries) {
+        val mode = when {
+            exercise.method == Method.MANUAL -> "Manual"
+            exercise.experimental -> "Experimental"
+            else -> "Angular"
+        }
+        Button(
+            onClick = { session.selectExercise(exercise) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(exercise.title, fontSize = 12.sp) },
+            secondaryLabel = { Text(mode, fontSize = 10.sp) },
+        )
+    }
+    TextLink("Voltar", session::closeExercises)
+}
+
+@Composable
 private fun CalibrationScreen(session: Session) {
+    val isCurl = session.exercise == Exercise.CURL || session.exercise == Exercise.HAMMER
     when (session.screen) {
         Screen.STRAIGHT -> {
-            Heading("1 · Braço estendido")
-            Note(session.message ?: "Deixe o braço ao lado do corpo. Toque e mantenha o pulso parado.")
+            Heading(if (isCurl) "1 · Braço estendido" else "1 · Posição inicial")
+            Note(session.message ?: if (isCurl) "Deixe o braço ao lado do corpo. Toque e mantenha o pulso parado."
+                else "Assuma a posição inicial, toque e mantenha o pulso parado.")
             Action(if (session.capturingPose) "Capturando…" else "Capturar", session::capturePose, !session.capturingPose)
         }
         Screen.BENT -> {
-            Heading("2 · Braço flexionado")
-            Note(session.message ?: "Flexione o braço como na rosca. Toque e mantenha o pulso parado.")
+            Heading(if (isCurl) "2 · Braço flexionado" else "2 · Fim do movimento")
+            Note(session.message ?: if (isCurl) "Flexione o braço como na rosca. Toque e mantenha o pulso parado."
+                else "Assuma o outro extremo do movimento, toque e mantenha o pulso parado.")
             Action(if (session.capturingPose) "Capturando…" else "Capturar", session::capturePose, !session.capturingPose)
+        }
+        Screen.SIGNAL -> {
+            Heading("Calibrar sinal")
+            Note(session.message ?: when {
+                !session.signalRunning -> "Fique parado por alguns segundos. Depois faça três repetições."
+                session.signalResting -> "Permaneça em repouso…"
+                else -> "${session.signalMarked}/3 · marque após cada repetição completa"
+            })
+            if (!session.signalRunning) Action("Iniciar coleta", session::startSignalCalibration)
+            else if (!session.signalResting) Action("Marcar repetição", session::markCalibrationRep)
         }
         else -> {
             Heading("3 · Movimento")
-            Note(session.message ?: "Comece com o braço estendido. Suba, faça uma breve pausa e desça devagar.")
+            Note(session.message ?: if (isCurl) "Comece com o braço estendido. Suba, faça uma breve pausa e desça devagar."
+                else "Parta da posição inicial, faça uma breve pausa no fim e retorne devagar.")
             Action(if (session.learningMotion) "Observando…" else "Começar", session::learnMotion, !session.learningMotion)
         }
     }
@@ -135,15 +176,32 @@ private fun CalibrationScreen(session: Session) {
 @Composable
 private fun Training(session: Session) {
     if (session.showDiagnostics) {
-        Diagnostics(session.telemetry, "${session.count}/$TARGET · Rosca direta")
+        Diagnostics(session, "${session.count}/$TARGET · ${session.exercise.title}")
         TextLink("Ver série", session::toggleTrainingDiagnostics)
     } else {
-        Heading("Rosca direta")
+        Heading(session.exercise.title)
         CountRing(session.count)
-        Note(session.message ?: stageHint(session.telemetry?.stage))
+        val stage = session.telemetry?.detection?.stage
+        Note(session.error ?: session.message ?: when {
+            session.manual -> "Contagem manual"
+            session.exercise.signal -> "Automático experimental"
+            else -> stageHint(stage, session.exercise)
+        })
+        if (session.manual) Action("Marcar repetição", { session.adjust(1) })
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextLink("Diagnóstico", session::toggleTrainingDiagnostics)
             TextLink("Encerrar", session::home)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { session.adjust(-1) }, enabled = session.count > 0,
+                modifier = Modifier.semantics { contentDescription = "Remover repetição" }) { Text("−1") }
+            if (!session.manual) {
+                TextButton(onClick = { session.adjust(1) },
+                    modifier = Modifier.semantics { contentDescription = "Adicionar repetição" }) { Text("+1") }
+            }
+        }
+        if (session.exercise.method != Method.MANUAL) {
+            TextLink(if (session.manual) "Modo automático" else "Modo manual", session::toggleManual)
         }
     }
 }
@@ -169,25 +227,72 @@ private fun CountRing(count: Int) {
 }
 
 @Composable
-private fun Diagnostics(telemetry: Telemetry?, title: String) {
+private fun Diagnostics(session: Session, title: String) {
     Heading(title)
+    Note("${session.exercise.title} · ${session.frequency} Hz solicitados")
+    Note("Detectadas ${session.detected} · Marcadas ${session.groundTruth}")
+    if (session.recording) {
+        Action("Marcar repetição real", session::markGroundTruth)
+        TextLink("Encerrar gravação", session::stopRecording)
+    } else {
+        Action(if (session.flushing) "Salvando…" else "Gravar CSV", session::startRecording, !session.flushing)
+        session.exportStatus?.let { Note(it) }
+        if (session.screen == Screen.DIAGNOSTIC) TextLink("Trocar exercício", session::openExercises)
+    }
+    val telemetry = session.telemetry
     if (telemetry == null) {
-        Note("Aguardando sensores…")
+        Note(session.error ?: "Aguardando sensores…")
         return
     }
-    val progress = telemetry.motion?.let { "${(it.progress * 100).roundToInt()}%" } ?: "Calibre para medir"
-    val stage = telemetry.stage?.name ?: "Sem série ativa"
-    Note("$progress · $stage")
-    telemetry.motion?.let { Note(if (it.onPath) "Dentro da trajetória" else "Fora da trajetória") }
-    SensorRow("Aceleração · m/s²", telemetry.sample.acceleration)
-    SensorRow("Giro · rad/s", telemetry.sample.angularVelocity)
+    val result = telemetry.detection
+    val progress = result.progress?.let { "${(it * 100).roundToInt()}% · " }.orEmpty()
+    Note("$progress${result.state}")
+    Note("Confiança ${(result.confidence * 100).roundToInt()}%")
+    Plot("Vertical · bruto / filtrado", telemetry.plot, { it.vertical }, { it.filtered })
+    Plot("Giro filtrado · rad/s", telemetry.plot, { it.gyro })
+    SensorRow("Aceleração · m/s²", telemetry.frame.raw.acceleration)
+    SensorRow("Giro · rad/s", telemetry.frame.raw.gyro)
+    SensorRow("Aceleração linear · m/s²", telemetry.frame.raw.linear)
 }
 
 @Composable
-private fun SensorRow(label: String, value: Vec3) {
+private fun Plot(
+    title: String,
+    points: List<PlotPoint>,
+    primary: (PlotPoint) -> Double?,
+    secondary: ((PlotPoint) -> Double?)? = null,
+) {
+    if (points.size < 2) return
+    val values = points.flatMap { listOfNotNull(primary(it), secondary?.invoke(it)) }
+    if (values.isEmpty()) return
+    Note(title)
+    val scale = values.maxOf { abs(it) }.coerceAtLeast(0.03)
+    val from = points.first().timeMs
+    val span = (points.last().timeMs - from).coerceAtLeast(1)
+    Canvas(Modifier.fillMaxWidth().size(height = 32.dp, width = 120.dp)) {
+        drawLine(Track, Offset(0f, size.height / 2), Offset(size.width, size.height / 2))
+        fun trace(read: (PlotPoint) -> Double?, color: Color) {
+            var last: Offset? = null
+            for (point in points) {
+                val value = read(point)
+                val next = value?.let {
+                    Offset(size.width * (point.timeMs - from).toFloat() / span.toFloat(),
+                        (size.height / 2 * (1 - it / scale)).toFloat())
+                }
+                if (last != null && next != null) drawLine(color, last, next, 1.dp.toPx())
+                last = next
+            }
+        }
+        trace(primary, if (secondary == null) Mint else Muted)
+        if (secondary != null) trace(secondary, Mint)
+    }
+}
+
+@Composable
+private fun SensorRow(label: String, value: Vec3?) {
     Note(label)
     Text(
-        String.format(Locale.ROOT, "%+.1f  %+.1f  %+.1f", value.x, value.y, value.z),
+        if (value == null) "Indisponível" else String.format(Locale.ROOT, "%+.1f  %+.1f  %+.1f", value.x, value.y, value.z),
         color = Light,
         fontSize = 11.sp,
         fontFamily = FontFamily.Monospace,
@@ -196,7 +301,17 @@ private fun SensorRow(label: String, value: Vec3) {
 }
 
 @Composable
-private fun Settings(timing: Timing, save: (Timing) -> Unit) {
+private fun Settings(session: Session) {
+    val timing = session.timing
+    val save = session::setTiming
+    Heading("Ajustes")
+    Action("Modo desenvolvedor", session::openDiagnostics)
+    Note("Aquisição · ${session.frequency} Hz")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextLink("50 Hz", { session.setFrequency(50) })
+        TextLink("75 Hz", { session.setFrequency(75) })
+        TextLink("100 Hz", { session.setFrequency(100) })
+    }
     Heading("Tempos")
     Parameter("Estendido", timing.stableStraightMs, 50, 500, 50) { save(timing.copy(stableStraightMs = it)) }
     Parameter("Flexionado", timing.stableBentMs, 50, 500, 50) { save(timing.copy(stableBentMs = it)) }
